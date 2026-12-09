@@ -8,6 +8,8 @@ struct ChatMarkdownText: View {
     @Environment(\.chatCitations) private var citations
     @Environment(\.chatFindPath) private var path
     let blocks: [MarkdownBlock]
+    var animatesArrival = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var failedFrom: Int?
 
     /// Where the current find match sits in this text, so the transcript can scroll to it.
@@ -20,6 +22,7 @@ struct ChatMarkdownText: View {
 
     var body: some View {
         ChatTextRepresentable(
+            animatesArrival: animatesArrival && !reduceMotion && Motion.isEnabled,
             source: ChatMarkdownSource(
                 blocks: blocks, highlight: highlight, citations: citations, prefix: path,
                 failedFrom: failedFrom, metrics: metrics)
@@ -38,6 +41,7 @@ struct ChatMarkdownText: View {
 }
 
 private struct ChatTextRepresentable: NSViewRepresentable {
+    let animatesArrival: Bool
     let source: ChatMarkdownSource
     let onCurrentMatch: (CGRect?) -> Void
 
@@ -45,7 +49,7 @@ private struct ChatTextRepresentable: NSViewRepresentable {
 
     func updateNSView(_ view: ChatSelectableTextView, context: Context) {
         view.onCurrentMatch = onCurrentMatch
-        view.show(source)
+        view.show(source, animatesArrival: animatesArrival)
     }
 
     /// An open width asks for the ideal, as `Text` answers it: every paragraph on one line.
@@ -72,7 +76,7 @@ final class ChatSelectableTextView: NSTextView {
 
     init() {
         let storage = NSTextStorage()
-        let layout = NSLayoutManager()
+        let layout = ChatArrivalLayout()
         storage.addLayoutManager(layout)
         let container = NSTextContainer(
             size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -102,13 +106,23 @@ final class ChatSelectableTextView: NSTextView {
     required init?(coder: NSCoder) { nil }
 
     /// Re-rendered only when its source changed, so a finished reply keeps its selection.
-    func show(_ next: ChatMarkdownSource) {
+    func show(_ next: ChatMarkdownSource, animatesArrival: Bool = false) {
+        let arrival = layoutManager as? ChatArrivalLayout
+        if !animatesArrival { arrival?.finish() }
         guard next != source else { return }
         source = next
         let output = ChatMarkdownRenderer(next).render()
         rendered = output
         measured = nil
+        let previous = string as NSString
         textStorage?.setAttributedString(output.string)
+        if animatesArrival, previous.length < output.string.length,
+            (output.string.string as NSString).hasPrefix(previous as String)
+        {
+            arrival?.reveal(from: previous.length, in: self)
+        } else if previous as String != output.string.string {
+            arrival?.finish()
+        }
         layoutOverlays()
         needsDisplay = true
     }
@@ -326,6 +340,81 @@ private final class ChatCodeHeader: NSView {
             try? await Task.sleep(for: .seconds(Theme.Duration.copyFeedback))
             guard !Task.isCancelled else { return }
             self?.showIdle()
+        }
+    }
+}
+
+private final class ChatArrivalLayout: NSLayoutManager {
+    private struct Batch {
+        let range: NSRange
+        let arrival: TimeInterval
+    }
+
+    private var batches: [Batch] = []
+    private var redraw: Task<Void, Never>?
+
+    func finish() {
+        batches.removeAll()
+        redraw?.cancel()
+        redraw = nil
+    }
+
+    func reveal(from character: Int, in view: NSTextView) {
+        let start = glyphIndexForCharacter(at: character)
+        let range = NSRange(location: start, length: numberOfGlyphs - start)
+        batches.append(Batch(range: range, arrival: CACurrentMediaTime()))
+        guard redraw == nil else { return }
+        redraw = Task { @MainActor [weak self, weak view] in
+            while !Task.isCancelled, let self, let view {
+                let cutoff = CACurrentMediaTime() - Theme.Duration.chatTextArrival * 2
+                batches.removeAll { $0.arrival <= cutoff }
+                view.needsDisplay = true
+                if batches.isEmpty || view.window == nil {
+                    finish()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    override func drawGlyphs(forGlyphRange range: NSRange, at origin: NSPoint) {
+        guard !batches.isEmpty, let context = NSGraphicsContext.current?.cgContext else {
+            super.drawGlyphs(forGlyphRange: range, at: origin)
+            return
+        }
+        let end = NSMaxRange(range)
+        var cursor = range.location
+        for batch in batches where cursor < end {
+            let visible = NSIntersectionRange(NSRange(location: cursor, length: end - cursor), batch.range)
+            guard visible.length > 0 else { continue }
+            if cursor < visible.location {
+                super.drawGlyphs(forGlyphRange: NSRange(location: cursor, length: visible.location - cursor), at: origin)
+            }
+            drawArrival(batch, visible: visible, at: origin, context: context)
+            cursor = NSMaxRange(visible)
+        }
+        if cursor < end {
+            super.drawGlyphs(forGlyphRange: NSRange(location: cursor, length: end - cursor), at: origin)
+        }
+    }
+
+    private func drawArrival(_ batch: Batch, visible: NSRange, at origin: NSPoint, context: CGContext) {
+        let stride = max(1, (batch.range.length + 11) / 12)
+        let elapsed = (CACurrentMediaTime() - batch.arrival) / Theme.Duration.chatTextArrival
+        var index = visible.location
+        while index < NSMaxRange(visible) {
+            let group = (index - batch.range.location) / stride
+            let next = min(NSMaxRange(visible), batch.range.location + (group + 1) * stride)
+            let progress = min(1, max(0, elapsed - Double(group) / 12))
+            let remaining = (1 - progress) * (1 - progress)
+            context.saveGState()
+            context.setAlpha(1 - remaining)
+            super.drawGlyphs(
+                forGlyphRange: NSRange(location: index, length: next - index),
+                at: NSPoint(x: origin.x, y: origin.y + remaining * Theme.Spacing.xs))
+            context.restoreGState()
+            index = next
         }
     }
 }

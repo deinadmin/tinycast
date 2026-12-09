@@ -189,6 +189,8 @@ private struct ChatMessageView: View, @MainActor Equatable {
 
     @State private var hovered = false
 
+    @State private var receivedLiveReply = false
+
     /// The fence is the choices' carrier, never prose: it is left out of the text and the copy.
     private var parts: (text: String, choices: [String]) {
         message.role == .assistant ? ChatChoices.split(message.text) : (message.text, [])
@@ -222,6 +224,9 @@ private struct ChatMessageView: View, @MainActor Equatable {
             }
             if message.role == .assistant { Spacer(minLength: surface == .palette ? metrics.spacing.xxl : 0) }
         }
+        .onChange(of: message.state, initial: true) {
+            if message.state == .streaming { receivedLiveReply = true }
+        }
     }
 
     /// Laid out at rest and only faded in, so a hover cannot reflow the transcript
@@ -248,7 +253,7 @@ private struct ChatMessageView: View, @MainActor Equatable {
             message.reasoning.isEmpty, message.state == .streaming
         {
             HStack(spacing: metrics.spacing.sm) {
-                ProgressView().controlSize(.small)
+                ChatThinkingIndicator()
                 if let status { Text(status).foregroundStyle(.secondary) }
             }
             .padding(metrics.spacing.md)
@@ -307,6 +312,8 @@ private struct ChatMessageView: View, @MainActor Equatable {
                                 midStream: message.isArriving(segmentAt: offset, of: segments.count))
                             ChatMarkdownText(
                                 blocks: blocks,
+                                animatesArrival: offset == segments.count - 1
+                                    && (message.state == .streaming || receivedLiveReply),
                                 failedFrom: message.state == .failed && offset == segments.count - 1
                                     ? max(blocks.count - 1, 0) : nil)
                         case .search(let search):
@@ -450,7 +457,7 @@ private struct ChatReasoningBlock: View {
             } label: {
                 HStack(spacing: metrics.spacing.xs) {
                     if isThinking {
-                        ProgressView().controlSize(.mini)
+                        ChatThinkingIndicator()
                     } else {
                         Image(systemName: "brain")
                             .symbolRenderingMode(.hierarchical)
@@ -604,7 +611,7 @@ private struct ChatToolRow: View {
         HStack(spacing: metrics.spacing.sm) {
             switch use.state {
             case .running:
-                ProgressView().controlSize(.small)
+                ChatThinkingIndicator()
             case .completed:
                 glyph("wrench.and.screwdriver")
             case .failed:
@@ -638,7 +645,7 @@ private struct ChatSearchRow: View {
                     .font(metrics.typography.rowTrailing)
                     .symbolRenderingMode(.hierarchical)
             } else {
-                ProgressView().controlSize(.small)
+                ChatThinkingIndicator()
             }
             Text(search.isComplete ? "Searched web" : "Searching web")
                 .font(metrics.typography.rowTrailing)

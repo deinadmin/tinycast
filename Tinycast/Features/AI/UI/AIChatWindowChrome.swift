@@ -166,6 +166,7 @@ final class AIChatWindowChrome: NSObject, WindowChrome, NSToolbarDelegate, NSSea
     private func observeTitle() {
         withObservationTracking {
             window?.title = coordinator.title(of: chat)
+            window?.subtitle = coordinator.selectedModelTitle(for: chat)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeTitle() }
         }

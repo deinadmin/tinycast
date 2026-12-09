@@ -134,7 +134,6 @@ private struct AIChatComposer: View {
     }
 
     var body: some View {
-        @Bindable var chat = chat
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             if !chat.session.messages.isEmpty, let notice = chat.notice {
                 Label(notice, systemImage: "exclamationmark.triangle")
@@ -143,30 +142,40 @@ private struct AIChatComposer: View {
                     .padding(.horizontal, Theme.Spacing.sm)
             }
             chips
-            ZStack(alignment: .topLeading) {
-                if chat.draft.isEmpty {
-                    Text("Ask anything…")
-                        .foregroundStyle(.tertiary)
-                        .allowsHitTesting(false)
-                }
-                ChatComposerTextView(
-                    text: $chat.draft, focusKey: chat.session.id,
-                    maximumTextHeight: maximumTextHeight, handle: editor,
-                    isFileDragTargeted: $isDropTargeted,
-                    onDropFiles: { coordinator.attach(files: $0, to: chat) },
-                    onInvalidate: { coordinator.dictation.cancel(in: $0) }, onSubmit: submit)
-            }
-            // The text's edge is the + glyph's, which sits centred in its own hover square.
-            .padding(.horizontal, Theme.Spacing.sm)
-            .padding(.top, Theme.Spacing.xs)
             controls
-        }
-        .padding(Theme.Spacing.md)
-        .background {
-            Color.clear.glassEffect(
-                .regular, in: RoundedRectangle(cornerRadius: Theme.Radius.dialog, style: .continuous))
+                .padding(.horizontal, Theme.Spacing.sm)
+            HStack(alignment: .bottom, spacing: Theme.Spacing.sm) {
+                AIAddMenu(
+                    chat: chat, coordinator: coordinator, settings: settings,
+                    offersSearch: coordinator.capabilities(for: chat).webSearch)
+                input
+                sendButton
+            }
+            .padding(Theme.Spacing.sm)
+            .background {
+                Color.clear.glassEffect(
+                    .regular, in: RoundedRectangle(cornerRadius: Theme.Radius.dialog, style: .continuous))
+            }
         }
         .animation(.snappy, value: settings.webSearchEnabled)
+    }
+
+    private var input: some View {
+        @Bindable var chat = chat
+        return ZStack(alignment: .topLeading) {
+            if chat.draft.isEmpty {
+                Text("Ask anything…")
+                    .foregroundStyle(.tertiary)
+                    .allowsHitTesting(false)
+            }
+            ChatComposerTextView(
+                text: $chat.draft, focusKey: chat.session.id,
+                maximumTextHeight: maximumTextHeight, handle: editor,
+                isFileDragTargeted: $isDropTargeted,
+                onDropFiles: { coordinator.attach(files: $0, to: chat) },
+                onInvalidate: { coordinator.dictation.cancel(in: $0) }, onSubmit: submit)
+        }
+        .padding(.vertical, Theme.Spacing.xs)
     }
 
     @ViewBuilder private var chips: some View {
@@ -201,7 +210,6 @@ private struct AIChatComposer: View {
         let stamp = chat.session.preset
         let canChangePreset = chat.session.messages.isEmpty && !chat.isStreaming
         return HStack(spacing: Theme.Spacing.xxs) {
-            AIAddMenu(chat: chat, coordinator: coordinator, settings: settings, offersSearch: searches)
             if coordinator.offersPresets(for: chat), stamp != nil || canChangePreset {
                 AIPresetPicker(
                     chat: chat, stamp: stamp, canChange: canChangePreset, coordinator: coordinator
@@ -223,7 +231,6 @@ private struct AIChatComposer: View {
                     dictation: coordinator.dictation, editor: editor,
                     onNeedsModel: coordinator.showDictationSettings)
             }
-            sendButton.padding(.leading, Theme.Spacing.sm)
         }
     }
 

@@ -142,7 +142,7 @@ struct ChatHistoryPreview: View {
                     messages: session.messages, status: nil, usage: nil,
                     surface: .palette)
             } else if conversationID != nil {
-                ProgressView().controlSize(.small)
+                ChatThinkingIndicator()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Color.clear

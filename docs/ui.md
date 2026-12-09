@@ -365,8 +365,8 @@ AI Chat is a titled window built the way Settings is, not a palette sibling like
 `NSSplitViewController` whose sidebar item takes the system sidebar material, a unified toolbar with
 an inline title, and native `List`, `Menu` and context menus. Nothing about it scales with Interface
 Size. The composer is untinted Liquid Glass at `Radius.dialog`, stacked under the transcript so nothing
-scrolls behind it, with its controls on one row inside the glass, and its glass on a background layer
-rather than the box. The row's controls are stock `Menu`s and buttons wearing one face: bare at rest,
+scrolls behind it, with Add and Send flanking the input and model controls just above the glass.
+The active model appears beneath the window title. The row's controls are stock `Menu`s and buttons wearing one face: bare at rest,
 a `controlSurface` fill at `Radius.barControl` under the pointer. Send is a solid disc in
 `Colors.composerSend` with a `composerSendInk` arrow, the row's one strong mark.
 The title bar keeps the system's own toolbar band, as any document window's does. The context card
@@ -382,7 +382,9 @@ with `surface: .window`, which leaves out `edgeDissolve` and `thinScrollbar` (bo
 against the palette's bars) and caps the column at `aiChatReadingWidth`, centred. Its gutter sits
 outside that cap, as the composer's does, so a reply, its code blocks and the composer share both
 edges; a window reply takes no inset of its own, while the palette keeps `spacing.sm` to line up
-with its header's chevron.
+with its header's chevron. Both surfaces show three pulsing dots while waiting for the first reply.
+New glyphs fade in and rise into place in small groups. Reduce Motion and Tinycast's animation
+setting both switch the indicator to static dots and show incoming text immediately.
 
 ---
 

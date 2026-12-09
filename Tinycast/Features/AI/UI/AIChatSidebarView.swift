@@ -181,8 +181,7 @@ private struct ChatSidebarRow<Title: View>: View {
             title
             Spacer(minLength: 0)
             if isAnswering {
-                ProgressView()
-                    .controlSize(.mini)
+                ChatThinkingIndicator()
                     .accessibilityLabel("Answering")
             } else if conversation.isPinned {
                 Image(systemName: "pin.fill")
